@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title>Triage Desk</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ANIMATED INTRO / LOAD SCREEN -->
+  <div id="splash-screen" class="splash" aria-label="Loading Triage Desk">
+    <div class="splash__glow" aria-hidden="true"></div>
+    <div class="splash__content">
+      <div class="splash__logo">
+        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path class="splash__shield" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path class="splash__check" d="m9 12 2 2 4-4"/>
+        </svg>
+      </div>
+      <h1 class="splash__title">Triage Desk</h1>
+      <p class="splash__subtitle">Calm morning triage. Nothing sends without your OK.</p>
+      <div class="splash__loader" aria-hidden="true">
+        <div class="splash__loader-bar"></div>
+      </div>
+      <div id="splash-status" class="splash__status">Checking your workspace…</div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Minimal Native Top Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <span class="brand-name">Triage Desk</span>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="connection-pill" class="status-pill status-pill--muted hidden">
+          <span class="status-dot"></span>
+          <span id="connection-pill-text">Connected</span>
+        </div>
+        <button id="nav-workspace-btn" class="btn btn--ghost btn--sm hidden" type="button">Workspace</button>
+        <button id="nav-drafts-btn" class="btn btn--ghost btn--sm hidden" type="button">Drafts</button>
+        <button id="nav-policies-btn" class="btn btn--ghost btn--sm hidden" type="button">Policies</button>
+        <button id="nav-apps-btn" class="btn btn--ghost btn--sm hidden" type="button">App Market</button>
+        <button id="nav-settings-btn" class="btn btn--ghost btn--sm hidden" type="button">Settings</button>
+        <button id="dev-view-toggle-btn" class="btn btn--ghost btn--sm" type="button" aria-pressed="false" title="Show live Composio SDK trace">Developer view</button>
+      </div>
+    </header>
+
+    <!-- Persistent Sample Data Banner (only visible during sample runs) -->
+    <div id="sample-banner" class="sample-banner hidden" role="status">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <span><strong>SAMPLE DATA</strong> — Fictional preview so you can see how Triage Desk works. No real accounts are touched and no real email is sent.</span>
+    </div>
+
+    <!-- Main Canvas -->
+    <main class="canvas">
+      <!-- Global Friendly Error Card -->
+      <section id="error-card" class="error-card hidden" role="alert">
+        <div class="error-card__icon" aria-hidden="true">!</div>
+        <div class="error-card__body">
+          <h3 id="error-title" class="error-card__title">Something needs your attention</h3>
+          <p id="error-message" class="error-card__message"></p>
+          <div class="error-card__actions">
+            <button id="error-action-btn" class="btn btn--primary btn--sm" type="button">Fix this</button>
+            <button id="error-dismiss-btn" class="btn btn--ghost btn--sm" type="button">Dismiss</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 1: FIRST-TIME SETUP WIZARD (One calm step at a time)
+           Only shown until setup is complete.
+      ========================================================== -->
+      <section id="view-onboarding" class="view view--narrow hidden">
+        <div class="wizard-card">
+          <div class="wizard-progress" aria-label="Setup progress">
+            <div class="wizard-dots" id="wizard-dots">
+              <span class="wizard-dot wizard-dot--active" data-dot="1"></span>
+              <span class="wizard-dot" data-dot="2"></span>
+              <span class="wizard-dot" data-dot="3"></span>
+              <span class="wizard-dot" data-dot="4"></span>
+            </div>
+            <span id="wizard-step-label" class="wizard-step-label">Step 1 of 4</span>
+          </div>
+
+          <!-- Wizard Step 1: Choose Workspace -->
+          <div class="wizard-pane" id="wizard-step-1">
+            <h1 class="wizard-title">Welcome to Triage Desk</h1>
+            <p class="wizard-sub">
+              Sort your morning messages by urgency, see <em>why</em> each one matters, and save a clean Gmail draft — nothing ever sends without your OK.
+            </p>
+            <p class="wizard-prompt">How will you use Triage Desk?</p>
+            <div class="wizard-choices">
+              <button type="button" class="choice-card choice-card--active" id="onb-ws-smb" data-onb-ws="smb">
+                <div class="choice-card__title">Small Business — Customer Inbox</div>
+                <div class="choice-card__desc">Gmail only. Sort unread customer emails and prepare your morning plan.</div>
+              </button>
+              <button type="button" class="choice-card" id="onb-ws-enterprise" data-onb-ws="enterprise">
+                <div class="choice-card__title">Product &amp; Enterprise — GitHub + Gmail</div>
+                <div class="choice-card__desc">Read open GitHub issues, assign them to teams, and draft a team summary.</div>
+              </button>
+            </div>
+            <div class="wizard-footer">
+              <button id="onb-sample-btn-1" class="btn btn--ghost btn--sm" type="button">Preview with sample data</button>
+              <button id="onb-next-1" class="btn btn--primary" type="button">Continue</button>
+            </div>
+          </div>
+
+          <!-- Wizard Step 2: Composio Key -->
+          <div class="wizard-pane hidden" id="wizard-step-2">
+            <h2 class="wizard-title">Connect Composio</h2>
+            <p class="wizard-sub">
+              Composio handles secure sign-ins so this app never sees your passwords. Grab your free key once and paste it below.
+            </p>
+            <div class="wizard-tip">
+              <span>1. Click <strong>Open Composio</strong> &rarr; <strong>Settings</strong> &rarr; <strong>API Keys</strong> &rarr; Copy key.</span>
+              <button id="onb-open-composio" class="btn btn--secondary btn--sm" type="button">Open Composio</button>
+            </div>
+            <div class="key-input-row">
+              <input id="onb-key-input" type="password" class="input" placeholder="Paste your Composio key here" autocomplete="off" />
+              <button id="onb-save-key-btn" class="btn btn--primary" type="button">Verify Key</button>
+            </div>
+            <p id="onb-key-feedback" class="field-feedback hidden"></p>
+            <div class="wizard-footer">
+              <button id="onb-back-2" class="btn btn--ghost btn--sm" type="button">Back</button>
+              <div class="wizard-footer__right">
+                <button id="onb-sample-btn-2" class="btn btn--ghost btn--sm" type="button">Try sample data</button>
+                <button id="onb-next-2" class="btn btn--primary" type="button" disabled>Continue</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Wizard Step 3: One-Click Account Connections -->
+          <div class="wizard-pane hidden" id="wizard-step-3">
+            <h2 class="wizard-title">Connect your accounts</h2>
+            <p class="wizard-sub">
+              One click opens the official sign-in screen in your browser. As soon as you click Allow, we detect it automatically.
+            </p>
+
+            <div class="connect-list">
+              <div id="onb-connect-github-row" class="connect-row hidden">
+                <div>
+                  <div class="connect-row__name">GitHub</div>
+                  <div id="onb-github-status" class="connect-row__sub">Not connected yet</div>
+                </div>
+                <button id="onb-connect-github-btn" class="btn btn--primary btn--sm" type="button">Connect GitHub</button>
+              </div>
+
+              <div class="connect-row">
+                <div>
+                  <div class="connect-row__name">Gmail</div>
+                  <div id="onb-gmail-status" class="connect-row__sub">Not connected yet</div>
+                </div>
+                <button id="onb-connect-gmail-btn" class="btn btn--primary btn--sm" type="button">Connect Gmail</button>
+              </div>
+            </div>
+
+            <div class="inline-actions" style="margin-top: 12px;">
+              <button id="onb-recheck-btn" class="btn btn--secondary btn--sm" type="button">Check connection status</button>
+              <span id="onb-recheck-feedback" class="tiny muted hidden"></span>
+            </div>
+
+            <div class="wizard-footer">
+              <button id="onb-back-3" class="btn btn--ghost btn--sm" type="button">Back</button>
+              <button id="onb-next-3" class="btn btn--primary" type="button" disabled>Continue</button>
+            </div>
+          </div>
+
+          <!-- Wizard Step 4: Business / Project & Summary Email -->
+          <div class="wizard-pane hidden" id="wizard-step-4">
+            <h2 id="onb-step4-title" class="wizard-title">Finish your workspace</h2>
+            <p id="onb-step4-sub" class="wizard-sub">Tell us where your morning summary draft should be addressed.</p>
+
+            <div id="onb-smb-fields">
+              <label class="field" style="margin-bottom: 12px;">
+                <span class="field__label">Your business name</span>
+                <input id="onb-business-name" type="text" class="input" placeholder="e.g. Sunny Bakery" />
+              </label>
+            </div>
+
+            <div id="onb-enterprise-fields" class="hidden">
+              <div class="repo-helper-box">
+                <div class="repo-helper-box__top">
+                  <label class="field repo-helper-box__paste">
+                    <span class="field__label">GitHub project link or owner/name</span>
+                    <input id="onb-repo-quick" type="text" class="input" placeholder="Paste https://github.com/your-company/app" />
+                  </label>
+                  <button id="onb-load-repos-btn" class="btn btn--secondary btn--sm repo-load-btn" type="button">Load my projects</button>
+                </div>
+                <div id="onb-repo-picker-row" class="repo-picker-row hidden">
+                  <select id="onb-repo-picker-select" class="input" aria-label="Choose a GitHub project"></select>
+                </div>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span class="field__label">Owner / Organization</span>
+                  <input id="onb-owner" type="text" class="input" placeholder="e.g. your-company" />
+                </label>
+                <label class="field">
+                  <span class="field__label">Project name</span>
+                  <input id="onb-repo" type="text" class="input" placeholder="e.g. customer-app" />
+                </label>
+              </div>
+            </div>
+
+            <label class="field" style="margin-bottom: 8px;">
+              <span class="field__label">Summary draft email address</span>
+              <input id="onb-recipient" type="email" class="input" placeholder="e.g. owner@yourbusiness.com" />
+            </label>
+            <p id="onb-step4-feedback" class="field-feedback hidden"></p>
+
+            <div class="wizard-footer">
+              <button id="onb-back-4" class="btn btn--ghost btn--sm" type="button">Back</button>
+              <button id="onb-finish-btn" class="btn btn--primary" type="button">Finish &amp; Open Workspace</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 2: CLEAN DAILY WORKSPACE (Once setup is complete)
+           Zero setup forms. Calm, Muse-inspired morning focus.
+      ========================================================== -->
+      <section id="view-workspace" class="view view--workspace hidden">
+        <div class="ws-header">
+          <div>
+            <h1 id="ws-greeting" class="ws-greeting">Good morning</h1>
+            <p id="ws-target-line" class="ws-target-line"></p>
+          </div>
+          <div class="segmented-switch" role="tablist" aria-label="Switch workspace">
+            <button id="seg-smb" class="seg-btn seg-btn--active" type="button" data-seg-ws="smb">Small Business</button>
+            <button id="seg-enterprise" class="seg-btn" type="button" data-seg-ws="enterprise">Product Team</button>
+          </div>
+        </div>
+
+        <div class="focus-card">
+          <div class="focus-card__meta">
+            <div class="focus-meta-item">
+              <span class="focus-meta-label">Source</span>
+              <strong id="focus-source">Unread Gmail Inbox</strong>
+            </div>
+            <div class="focus-meta-item">
+              <span class="focus-meta-label">Draft to</span>
+              <strong id="focus-recipient"></strong>
+            </div>
+            <div class="focus-meta-item">
+              <span class="focus-meta-label">Check up to</span>
+              <div class="pill-group pill-group--compact" id="ws-limit-pills">
+                <button type="button" class="pill-choice pill-choice--sm" data-limit="5">5</button>
+                <button type="button" class="pill-choice pill-choice--sm" data-limit="10">10</button>
+                <button type="button" class="pill-choice pill-choice--sm" data-limit="15">15</button>
+                <button type="button" class="pill-choice pill-choice--sm" data-limit="25">25</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="focus-card__action">
+            <button id="ws-run-live-btn" class="btn btn--primary btn--xl" type="button">
+              Sort Customer Emails &amp; Write Draft
+            </button>
+            <p class="focus-card__promise">
+              Saves a draft in Gmail and stops for your approval. Nothing sends without your OK.
+            </p>
+            <button id="ws-run-sample-btn" class="btn btn--ghost btn--sm" type="button">
+              Preview with sample data
+            </button>
+          </div>
+        </div>
+
+        <!-- Conversational Composio Chatbot (controls apps, rules, and triage) -->
+        <div class="assistant-card">
+          <div class="assistant-card__head">
+            <div>
+              <strong>Triage Desk Assistant</strong>
+              <span id="assistant-engine-badge" class="history-pill" style="margin-left:8px;">AI Off (0 RAM)</span>
+            </div>
+            <div class="inline-actions" style="margin:0;">
+              <button id="assistant-clear-btn" class="btn btn--ghost btn--sm hidden" type="button">Clear chat</button>
+              <button id="assistant-settings-link" class="btn btn--ghost btn--sm" type="button">AI Engine</button>
+            </div>
+          </div>
+          <div id="assistant-chat-thread" class="chat-thread hidden"></div>
+          <div class="assistant-input-row">
+            <input id="assistant-input" type="text" class="input" placeholder="Talk to Triage Desk — e.g. &quot;Connect Slack&quot;, &quot;What's on my calendar?&quot;, &quot;Run morning triage&quot;" />
+            <button id="assistant-send-btn" class="btn btn--primary" type="button">Send</button>
+          </div>
+          <div id="assistant-quick-prompts" class="assistant-prompts"></div>
+        </div>
+
+        <!-- Dynamically Connected Composio Apps Bar -->
+        <div id="ws-connected-apps-bar" class="ws-apps-bar">
+          <div class="ws-apps-bar__head">
+            <span class="ws-apps-bar__label">Connected Composio apps</span>
+            <button id="ws-add-app-btn" class="btn btn--ghost btn--sm" type="button">+ Add from App Market</button>
+          </div>
+          <div id="ws-connected-apps-list" class="ws-apps-chips"></div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div id="history-section" class="history-section hidden">
+          <div class="history-section__head">
+            <h3>Recent activity</h3>
+            <button id="clear-history-btn" class="btn btn--ghost btn--sm" type="button">Clear</button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 3: SETTINGS + LIVE USAGE & COSTS TRACKER
+      ========================================================== -->
+      <section id="view-settings" class="view view--narrow hidden">
+        <div class="settings-header">
+          <div>
+            <h2>Settings &amp; Usage</h2>
+            <p class="muted tiny">Track Composio tool usage &amp; estimated costs, manage connections, and edit sorting rules.</p>
+          </div>
+          <button id="settings-back-btn" class="btn btn--secondary btn--sm" type="button">Done</button>
+        </div>
+
+        <!-- Usage & Costs Card (top of Settings, always easy to find & up to date) -->
+        <div class="settings-card usage-card">
+          <div class="usage-card__head">
+            <div>
+              <h3 style="margin:0;">Composio Usage &amp; Estimated Cost</h3>
+              <span id="usage-month-label" class="muted tiny">This month · Updated just now</span>
+            </div>
+            <div class="inline-actions" style="margin:0;">
+              <button id="usage-refresh-btn" class="btn btn--ghost btn--sm" type="button">Refresh</button>
+              <button id="usage-reset-btn" class="btn btn--ghost btn--sm" type="button">Reset</button>
+            </div>
+          </div>
+
+          <div class="usage-stats-grid">
+            <div class="usage-stat">
+              <span class="usage-stat__label">Composio Calls</span>
+              <strong id="usage-live-calls" class="usage-stat__val">0</strong>
+            </div>
+            <div class="usage-stat">
+              <span class="usage-stat__label">Fireworks AI Tokens</span>
+              <strong id="usage-ai-tokens" class="usage-stat__val">0</strong>
+            </div>
+            <div class="usage-stat">
+              <span class="usage-stat__label">Est. Total Cost</span>
+              <strong id="usage-est-cost" class="usage-stat__val usage-stat__val--ok">$0.00</strong>
+            </div>
+          </div>
+
+          <div class="usage-bar-wrap">
+            <div class="usage-bar"><div id="usage-bar-fill" class="usage-bar__fill" style="width:0%"></div></div>
+            <span id="usage-tier-note" class="muted tiny">0% of 20,000 free monthly Composio calls used ($0.25 / 1k after) · Fireworks ~$0.90 / 1M tokens</span>
+          </div>
+
+          <div id="usage-by-app" class="usage-chips"></div>
+        </div>
+
+        <!-- AI Engine: Local LLM (Underkeel Inference) OR Cloud API (Fireworks) -->
+        <div class="settings-card">
+          <div class="usage-card__head" style="margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0;">AI Engine (Chatbot &amp; Smart Triage)</h3>
+              <span class="muted tiny">Run privately on your computer with Underkeel ($0) or connect a Cloud API key (Fireworks).</span>
+            </div>
+            <div class="segmented-switch" role="tablist" aria-label="Choose AI engine">
+              <button id="ai-mode-off" class="seg-btn seg-btn--active" type="button" data-ai-provider="off">Off (0 RAM)</button>
+              <button id="ai-mode-local" class="seg-btn" type="button" data-ai-provider="local">Local (Underkeel)</button>
+              <button id="ai-mode-fireworks" class="seg-btn" type="button" data-ai-provider="fireworks">Cloud (Fireworks)</button>
+            </div>
+          </div>
+
+          <div id="ai-off-pane" class="muted tiny" style="padding: 6px 2px;">
+            AI is currently <strong>Off</strong> — uses 0 extra RAM and $0. Built-in smart Gmail filters and chat commands (like "Connect Slack") still work. Turn on Local or Cloud above whenever you want AI chat &amp; smart replies.
+          </div>
+
+          <!-- Local Underkeel Pane -->
+          <div id="ai-local-pane" class="hidden">
+            <div class="connect-row" style="margin-bottom: 12px;">
+              <div>
+                <div class="connect-row__name">Underkeel Local Inference</div>
+                <div id="uk-status-text" class="connect-row__sub">Checking http://127.0.0.1:11435…</div>
+              </div>
+              <button id="uk-refresh-btn" class="btn btn--secondary btn--sm" type="button">Check Server</button>
+            </div>
+
+            <div class="field__label" style="margin-bottom: 8px;">Compact open-source models (fast on laptops &amp; smaller devices)</div>
+            <div id="uk-models-list" class="uk-models-list"></div>
+          </div>
+
+          <!-- Cloud Fireworks Pane -->
+          <div id="ai-fireworks-pane" class="hidden">
+            <div class="connect-row" style="margin-bottom: 10px;">
+              <div>
+                <div class="connect-row__name">Fireworks AI API Key</div>
+                <div id="set-fw-status" class="connect-row__sub">Paste your Fireworks key to activate cloud AI</div>
+              </div>
+              <div class="inline-actions" style="margin:0;">
+                <input id="set-fw-input" type="password" class="input input--sm" style="width:210px;" placeholder="Paste fw_… key" autocomplete="off" />
+                <button id="set-save-fw-btn" class="btn btn--primary btn--sm" type="button">Activate</button>
+                <button id="set-clear-fw-btn" class="btn btn--ghost btn--sm hidden" type="button">Remove</button>
+              </div>
+            </div>
+            <p id="fw-inline-feedback" class="field-feedback hidden" style="margin: 0 0 10px;"></p>
+
+            <div class="connect-row">
+              <div style="flex:1;">
+                <div class="connect-row__name">Fireworks Model</div>
+                <select id="set-fw-model-select" class="input input--sm" style="margin-top:6px;" aria-label="Choose Fireworks model"></select>
+              </div>
+              <button id="set-test-fw-btn" class="btn btn--secondary btn--sm" type="button">Test Model</button>
+            </div>
+            <p id="fw-test-feedback" class="field-feedback hidden" style="margin: 6px 0 0;"></p>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Accounts &amp; Composio Key</h3>
+          <div class="connect-list">
+            <div class="connect-row">
+              <div>
+                <div class="connect-row__name">Composio Key</div>
+                <div id="set-key-status" class="connect-row__sub">Not saved</div>
+              </div>
+              <div class="inline-actions" style="margin:0;">
+                <input id="set-key-input" type="password" class="input input--sm" style="width:210px;" placeholder="Update key…" autocomplete="off" />
+                <button id="set-save-key-btn" class="btn btn--primary btn--sm" type="button">Save</button>
+                <button id="set-clear-key-btn" class="btn btn--ghost btn--sm hidden" type="button">Remove</button>
+              </div>
+            </div>
+            <div class="connect-row">
+              <div>
+                <div class="connect-row__name">Gmail</div>
+                <div id="set-gmail-status" class="connect-row__sub">Not connected</div>
+              </div>
+              <button id="set-connect-gmail-btn" class="btn btn--secondary btn--sm" type="button">Connect Gmail</button>
+            </div>
+            <div class="connect-row">
+              <div>
+                <div class="connect-row__name">GitHub (for Product Team mode)</div>
+                <div id="set-github-status" class="connect-row__sub">Not connected</div>
+              </div>
+              <button id="set-connect-github-btn" class="btn btn--secondary btn--sm" type="button">Connect GitHub</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Workspace Details</h3>
+          <div class="form-grid">
+            <label class="field">
+              <span class="field__label">Business name (Small Business mode)</span>
+              <input id="set-business-name" type="text" class="input" placeholder="e.g. Sunny Bakery" />
+            </label>
+            <label class="field">
+              <span class="field__label">Summary draft email</span>
+              <input id="set-recipient" type="email" class="input" placeholder="e.g. owner@yourbusiness.com" />
+            </label>
+          </div>
+          <label class="field" style="margin-bottom: 14px;">
+            <span class="field__label">About your business (used by Fireworks AI to write real replies)</span>
+            <input id="set-business-desc" type="text" class="input" placeholder="e.g. Local bakery making custom wedding cakes & pastries, open Tue-Sun 7am-6pm" />
+          </label>
+          <div class="repo-helper-box">
+            <div class="repo-helper-box__top">
+              <label class="field repo-helper-box__paste">
+                <span class="field__label">GitHub project (Product Team mode)</span>
+                <input id="set-repo-quick" type="text" class="input" placeholder="Paste https://github.com/your-company/app" />
+              </label>
+              <button id="set-load-repos-btn" class="btn btn--secondary btn--sm repo-load-btn" type="button">Load my projects</button>
+            </div>
+            <div id="set-repo-picker-row" class="repo-picker-row hidden">
+              <select id="set-repo-picker-select" class="input"></select>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span class="field__label">GitHub owner</span>
+              <input id="set-owner" type="text" class="input" placeholder="e.g. your-company" />
+            </label>
+            <label class="field">
+              <span class="field__label">GitHub project</span>
+              <input id="set-repo" type="text" class="input" placeholder="e.g. customer-app" />
+            </label>
+          </div>
+          <div class="inline-actions" style="margin-bottom:0;">
+            <button id="set-save-details-btn" class="btn btn--primary btn--sm" type="button">Save Changes</button>
+            <span id="set-details-feedback" class="field-feedback hidden" style="margin:0;"></span>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Plain-English Sorting Rules</h3>
+          <p class="muted tiny" style="margin-top:0;">Add words that matter most to your business — we'll prioritize matching messages automatically.</p>
+          <div class="rule-builder-row">
+            <input id="rule-keyword" type="text" class="input input--sm" placeholder="Word(s), e.g. refund, wedding" />
+            <select id="rule-priority" class="input input--sm rule-select" aria-label="Priority">
+              <option value="P1">Urgent (P1)</option>
+              <option value="P2" selected>Normal (P2)</option>
+              <option value="P3">Low (P3)</option>
+            </select>
+            <input id="rule-owner" type="text" class="input input--sm" placeholder="Assign to, e.g. Finance" />
+            <button id="add-rule-btn" class="btn btn--secondary btn--sm" type="button">Add Rule</button>
+          </div>
+          <div id="custom-rules-list" class="custom-rules-list"></div>
+        </div>
+
+        <div class="inline-actions" style="justify-content: space-between; margin-top: 8px;">
+          <button id="reopen-wizard-btn" class="btn btn--ghost btn--sm" type="button">Re-open Setup Wizard</button>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 3B: COMPOSIO APP MARKET (Connect apps & pull live tools)
+      ========================================================== -->
+      <section id="view-apps" class="view view--wide hidden">
+        <div class="settings-header">
+          <div>
+            <h2>Composio App Market</h2>
+            <p class="muted tiny">Connect any app in one click via <code>@composio/core</code> and inspect the live tools your agent can pull at runtime.</p>
+          </div>
+          <div class="inline-actions" style="margin:0;">
+            <input id="apps-search-input" type="search" class="input input--sm" style="width:260px;" placeholder="Search apps (Slack, Calendar, Stripe…)" />
+            <button id="apps-back-btn" class="btn btn--secondary btn--sm" type="button">Back</button>
+          </div>
+        </div>
+
+        <div id="apps-grid" class="apps-grid"></div>
+
+        <!-- Runtime Tool Inspector Panel -->
+        <div id="app-tools-panel" class="settings-card hidden" style="margin-top: 18px;">
+          <div class="usage-card__head">
+            <div>
+              <h3 id="app-tools-title" style="margin:0;">Discovered Tools</h3>
+              <span class="muted tiny">Pulled live at runtime via <code>composio.tools.getRawComposioTools()</code></span>
+            </div>
+            <button id="app-tools-close-btn" class="btn btn--ghost btn--sm" type="button">Close</button>
+          </div>
+          <div id="app-tools-list" class="app-tools-list"></div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 3C: IN-APP DRAFTS MANAGER (All drafts organized here)
+      ========================================================== -->
+      <section id="view-drafts" class="view view--wide hidden">
+        <div class="settings-header">
+          <div>
+            <h2>Your Drafts</h2>
+            <p class="muted tiny">All summaries and reply drafts organized right here. Edit or approve sending anytime — nothing sends without your OK.</p>
+          </div>
+          <div class="inline-actions" style="margin:0;">
+            <div class="muse-filter-bar" style="margin:0;">
+              <button type="button" class="muse-filter muse-filter--active" data-draft-filter="unsent">Unsent Drafts</button>
+              <button type="button" class="muse-filter" data-draft-filter="sent">Sent</button>
+              <button type="button" class="muse-filter" data-draft-filter="all">All</button>
+            </div>
+            <button id="drafts-back-btn" class="btn btn--secondary btn--sm" type="button">Back</button>
+          </div>
+        </div>
+
+        <div class="muse-split">
+          <div class="muse-pane">
+            <div id="drafts-list" class="muse-cards-list"></div>
+          </div>
+
+          <div class="muse-pane">
+            <div id="draft-editor-empty" class="issue-empty">Select a draft on the left to read, edit, or send it right from Triage Desk.</div>
+            <div id="draft-editor-wrap" class="hidden">
+              <div class="muse-paper">
+                <div class="muse-paper__meta">
+                  <div class="email-meta-row">
+                    <span class="email-meta-label">To</span>
+                    <span id="ed-draft-to" class="email-meta-value"></span>
+                    <span id="ed-draft-status" class="history-pill" style="margin-left:auto;">Draft</span>
+                  </div>
+                  <div class="email-meta-row email-meta-row--input">
+                    <label class="email-meta-label" for="ed-draft-subject">Subject</label>
+                    <input id="ed-draft-subject" type="text" class="email-subject-input" />
+                  </div>
+                </div>
+                <textarea id="ed-draft-body" class="muse-paper__body" rows="11" aria-label="Draft body"></textarea>
+              </div>
+              <p id="ed-draft-feedback" class="field-feedback hidden" style="margin: 0 0 10px;"></p>
+              <div class="muse-decision">
+                <button id="ed-draft-delete-btn" class="btn btn--ghost btn--sm" type="button">Delete</button>
+                <div class="muse-decision__actions">
+                  <button id="ed-draft-save-btn" class="btn btn--secondary btn--sm" type="button">Save Edits</button>
+                  <button id="ed-draft-send-btn" class="btn btn--approve btn--sm" type="button">Approve &amp; Send Now</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 3D: MUSE-STYLE AI POLICIES & GUARDRAILS
+      ========================================================== -->
+      <section id="view-policies" class="view view--narrow hidden">
+        <div class="settings-header">
+          <div>
+            <h2>AI Policies &amp; Guardrails</h2>
+            <p class="muted tiny">Define how your AI behaves. Every triage run and chatbot reply reads this playbook — and you can update it by chatting ("Add policy: …").</p>
+          </div>
+          <button id="policies-back-btn" class="btn btn--secondary btn--sm" type="button">Done</button>
+        </div>
+
+        <div class="settings-card" style="border-color: var(--gate-border); background: var(--gate-bg);">
+          <h3 style="margin-bottom:8px;">Locked Safety Guardrails (Always Enforced)</h3>
+          <ul id="locked-guardrails-list" class="micro-steps" style="margin-bottom:0;"></ul>
+        </div>
+
+        <div class="settings-card">
+          <div class="usage-card__head" style="margin-bottom:8px;">
+            <div>
+              <h3 style="margin:0;">Your AI Playbook &amp; Concepts</h3>
+              <span class="muted tiny">Editable anytime here or via chat ("Add policy: ignore automated CRM emails").</span>
+            </div>
+            <button id="policy-reset-btn" class="btn btn--ghost btn--sm" type="button">Reset defaults</button>
+          </div>
+
+          <div class="assistant-prompts" style="margin: 0 0 10px;">
+            <button type="button" class="assistant-prompt-pill" data-policy-preset="Ignore automated GitHub Actions failure alerts and CRM lead notifications (mark Low, no reply).">+ Ignore CI &amp; CRM alerts</button>
+            <button type="button" class="assistant-prompt-pill" data-policy-preset="Keep all drafted replies under 3 short, friendly sentences.">+ Keep replies under 3 sentences</button>
+            <button type="button" class="assistant-prompt-pill" data-policy-preset="Flag podcast, press, and speaking invitations as Urgent (P1).">+ Flag press &amp; guest invites Urgent</button>
+          </div>
+
+          <textarea id="policy-playbook-input" class="muse-paper__body" style="border:1px solid var(--border-strong); border-radius:8px; min-height:200px;" rows="9" aria-label="AI Playbook and guardrails"></textarea>
+
+          <div class="inline-actions" style="margin-top: 12px;">
+            <button id="policy-save-btn" class="btn btn--primary btn--sm" type="button">Save Playbook</button>
+            <span id="policy-feedback" class="field-feedback hidden" style="margin:0;"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 4: RUNNING PROGRESS
+      ========================================================== -->
+      <section id="view-running" class="view hidden">
+        <div class="progress-card">
+          <div class="progress-card__spinner" aria-hidden="true"></div>
+          <h2 id="running-heading">Working on your summary…</h2>
+          <p id="running-sub" class="muted">This usually takes a few seconds. Nothing will be sent without your OK.</p>
+
+          <ol class="run-steps" id="run-steps-list">
+            <li class="run-step" data-run-step="connecting">
+              <span class="run-step__dot"></span>
+              <span class="run-step__label">Connecting your accounts</span>
+            </li>
+            <li class="run-step" data-run-step="fetching">
+              <span class="run-step__dot"></span>
+              <span class="run-step__label">Finding your newest requests</span>
+            </li>
+            <li class="run-step" data-run-step="sorting">
+              <span class="run-step__dot"></span>
+              <span class="run-step__label">Sorting them</span>
+            </li>
+            <li class="run-step" data-run-step="drafting">
+              <span class="run-step__dot"></span>
+              <span class="run-step__label">Writing your summary</span>
+            </li>
+          </ol>
+
+          <button id="cancel-run-btn" class="btn btn--ghost btn--sm" type="button">Cancel</button>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 5: MUSE-STYLE TWO-PANE APPROVAL GATE
+      ========================================================== -->
+      <section id="view-gate" class="view view--wide hidden">
+        <div class="muse-gate-top">
+          <div>
+            <div class="muse-gate-eyebrow">
+              <span id="gate-mode-pill" class="mode-pill">Live Gmail Draft</span>
+              <span class="muse-lock-note">Nothing sends without your OK</span>
+            </div>
+            <h2 class="muse-gate-title">Your morning board</h2>
+            <p id="gate-repo-line" class="muted tiny" style="margin:0;"></p>
+          </div>
+          <div class="urgency-counts" id="urgency-counts"></div>
+        </div>
+
+        <div class="muse-split">
+          <!-- Left Pane: Calm Stack of Cards -->
+          <div class="muse-pane muse-pane--cards">
+            <div class="muse-filter-bar" role="tablist" aria-label="Filter messages">
+              <button type="button" class="muse-filter muse-filter--active" data-gate-filter="focus">Needs Attention</button>
+              <button type="button" class="muse-filter" data-gate-filter="all">All</button>
+              <button type="button" class="muse-filter" data-gate-filter="low">Promos &amp; Low</button>
+            </div>
+            <p class="muse-hint">Click any card to include or skip it. Click its priority dot to change urgency.</p>
+            <div id="issues-list" class="muse-cards-list"></div>
+          </div>
+
+          <!-- Right Pane: Gemini-style Selected Email + Reply OR Morning Summary -->
+          <div class="muse-pane muse-pane--draft">
+            <div class="muse-right-tabs" role="tablist">
+              <button id="right-tab-email" type="button" class="muse-filter muse-filter--active" data-right-tab="email">Selected Email &amp; Reply</button>
+              <button id="right-tab-summary" type="button" class="muse-filter" data-right-tab="summary">Morning Summary Email</button>
+            </div>
+
+            <!-- Right Tab A: Gemini-in-Gmail style Single Email Inspector + Reply Draft -->
+            <div id="right-pane-email">
+              <div id="selected-email-card" class="gemini-email-card">
+                <div class="gemini-email-card__meta">
+                  <strong id="sel-email-subject">Select an email on the left</strong>
+                  <span id="sel-email-from" class="muted tiny"></span>
+                </div>
+                <div class="crm-strip">
+                  <span id="sel-crm-badge" class="history-pill">Not in CRM</span>
+                  <button id="sel-crm-toggle-btn" class="btn btn--ghost btn--sm" type="button">+ Save to CRM</button>
+                </div>
+                <div id="sel-crm-form" class="crm-inline-form hidden">
+                  <input id="crm-note-input" type="text" class="input input--sm" placeholder="Add CRM note (e.g. VIP customer, supplier, wedding client)" />
+                  <button id="crm-save-btn" class="btn btn--primary btn--sm" type="button">Save Contact</button>
+                </div>
+                <p id="sel-email-snippet" class="gemini-email-card__snippet"></p>
+                <p id="sel-email-why" class="muse-card__why"></p>
+              </div>
+
+              <!-- Shown when email is automated / 2FA / promo / newsletter -->
+              <div id="no-reply-box" class="no-reply-card hidden">
+                <div>
+                  <strong>No reply needed</strong>
+                  <p class="muted tiny" style="margin:2px 0 0;">This looks like an automated code, newsletter, or promo — so no draft was created.</p>
+                </div>
+                <button id="force-reply-btn" class="btn btn--secondary btn--sm" type="button">Write a reply anyway</button>
+              </div>
+
+              <!-- Shown ONLY when a real reply is warranted (or user clicks Write anyway) -->
+              <div id="reply-composer-wrap">
+                <div class="muse-paper" style="margin-top: 12px;">
+                  <div class="muse-paper__meta">
+                    <div class="email-meta-row">
+                      <span class="email-meta-label">Draft to</span>
+                      <span id="reply-to-label" class="email-meta-value"></span>
+                      <span id="reply-ai-badge" class="history-pill history-pill--sent hidden" style="margin-left:auto;">Fireworks AI Draft</span>
+                    </div>
+                    <div class="email-meta-row email-meta-row--input">
+                      <label class="email-meta-label" for="reply-subject-input">Subject</label>
+                      <input id="reply-subject-input" type="text" class="email-subject-input" />
+                    </div>
+                  </div>
+                  <textarea id="reply-body-input" class="muse-paper__body" rows="7" style="min-height:170px;" placeholder="Write your reply here (or add a Fireworks AI key in Settings for smart auto-drafts)…" aria-label="Reply draft body"></textarea>
+                </div>
+
+                <p id="reply-feedback" class="field-feedback hidden" style="margin: 0 0 10px;"></p>
+
+                <div class="muse-decision">
+                  <div class="muse-decision__copy">
+                    <strong>One-click Approval Gate.</strong> Nothing sends without your OK.
+                  </div>
+                  <div class="muse-decision__actions">
+                    <button id="btn-reply-draft" class="btn btn--secondary btn--sm" type="button">Keep All in Drafts</button>
+                    <button id="btn-reply-send" class="btn btn--secondary btn--sm" type="button">Send This One</button>
+                    <button id="btn-batch-approve-all" class="btn btn--approve btn--sm" type="button">Approve &amp; Send All (0)</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Tab B: Morning Summary Email to Yourself -->
+            <div id="right-pane-summary" class="hidden">
+              <div class="muse-draft-head">
+                <div>
+                  <h3>Morning summary email</h3>
+                  <span class="muted tiny">Saved in your Gmail Drafts &middot; click text to edit</span>
+                </div>
+                <div class="draft-head-actions">
+                  <span id="draft-edited-badge" class="edited-badge hidden">Edited</span>
+                  <button id="draft-reset-btn" class="btn btn--ghost btn--sm hidden" type="button">Reset</button>
+                  <button id="gate-open-gmail-btn" class="btn btn--secondary btn--sm hidden" type="button">Open Gmail</button>
+                </div>
+              </div>
+
+              <div class="muse-paper">
+                <div class="muse-paper__meta">
+                  <div class="email-meta-row">
+                    <span class="email-meta-label">To</span>
+                    <span id="draft-to" class="email-meta-value"></span>
+                  </div>
+                  <div class="email-meta-row email-meta-row--input">
+                    <label class="email-meta-label" for="draft-subject-input">Subject</label>
+                    <input id="draft-subject-input" type="text" class="email-subject-input" />
+                  </div>
+                </div>
+                <textarea id="draft-body-input" class="muse-paper__body" rows="11" aria-label="Email summary body"></textarea>
+              </div>
+
+              <div class="muse-decision">
+                <div class="muse-decision__copy">
+                  <strong>Nothing sends without your OK.</strong> Default keeps this safely in Gmail Drafts.
+                </div>
+                <div class="muse-decision__actions">
+                  <button id="btn-deny" class="btn btn--secondary" type="button">Keep in Drafts</button>
+                  <button id="btn-approve" class="btn btn--approve" type="button">Approve &amp; Send</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           VIEW 6: COMPLETE
+      ========================================================== -->
+      <section id="view-complete" class="view hidden">
+        <div class="complete-card">
+          <div id="complete-icon" class="complete-icon" aria-hidden="true">✓</div>
+          <h2 id="complete-title">Saved as a draft</h2>
+          <p id="complete-message" class="complete-message"></p>
+          <div id="complete-sample-note" class="complete-sample-note hidden">
+            This was a sample walkthrough — no real email was drafted or sent.
+          </div>
+          <div class="complete-actions">
+            <button id="complete-open-gmail-btn" class="btn btn--secondary hidden" type="button">Open Gmail Drafts</button>
+            <button id="complete-home-btn" class="btn btn--primary" type="button">Back to Workspace</button>
+            <button id="complete-rerun-btn" class="btn btn--secondary" type="button">Run Again</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Optional Developer View Drawer (OFF by default) -->
+    <aside id="dev-drawer" class="dev-drawer hidden" aria-label="Developer view — Composio trace">
+      <div class="dev-drawer__head">
+        <div>
+          <strong>Under the Hood — Composio SDK Trace</strong>
+          <span class="dev-drawer__sub">Live view of @composio/core auth, runtime tool discovery, execution, and the approval gate</span>
+        </div>
+        <button id="dev-drawer-close-btn" class="btn btn--ghost btn--sm" type="button">Close</button>
+      </div>
+      <div id="dev-trace-list" class="dev-trace-list">
+        <div class="dev-trace-empty">Run a triage (live or sample) to see the Composio steps execute here.</div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

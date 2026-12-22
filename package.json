@@ -1,0 +1,13 @@
+{
+  "name": "triage-desk-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "One-command launcher for Triage Desk (Electron + Composio SDK + triage.py)",
+  "license": "MIT",
+  "scripts": {
+    "setup": "npm --prefix app install",
+    "start": "node -e \"const fs=require('fs'),cp=require('child_process'); if(!fs.existsSync('app/node_modules')) cp.execSync('npm --prefix app install',{stdio:'inherit'}); cp.execSync('npm --prefix app start',{stdio:'inherit'});\"",
+    "mcp": "node mcp/server.js",
+    "test": "python3 -m unittest discover -s tests && node --test app/tests/app.test.js"
+  }
+}

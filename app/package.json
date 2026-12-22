@@ -1,0 +1,21 @@
+{
+  "name": "triage-desk",
+  "version": "1.0.0",
+  "description": "Sort open GitHub requests by urgency and draft a team summary in Gmail — nothing sends without your OK.",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron ."
+  },
+  "build": {
+    "appId": "com.triagedesk.app",
+    "productName": "Triage Desk",
+    "icon": "assets/icon.png"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0"
+  },
+  "dependencies": {
+    "@composio/core": "^0.36.0"
+  }
+}

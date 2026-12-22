@@ -1,0 +1,19 @@
+# Secrets (never commit your Composio key)
+.env
+*.key
+
+# Node / Electron
+app/node_modules/
+app/dist/
+app/out/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*.swp
