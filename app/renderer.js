@@ -4,7 +4,9 @@
 
   const state = {
     hasApiKey: false,
+    apiKeyUnreadable: false,
     hasFireworksKey: false,
+    fireworksKeyUnreadable: false,
     keyValid: false,
     github: false,
     gmail: false,
@@ -511,15 +513,19 @@
     if (prov === 'local') renderUnderkeelPanel();
     if (prov === 'fireworks' && !$('set-fw-model-select').options.length) populateFireworksModels();
 
-    $('set-key-status').textContent = state.hasApiKey && state.keyValid ? 'Saved and verified ✓' : 'Not saved';
+    $('set-key-status').textContent = state.apiKeyUnreadable
+      ? 'Your saved Composio key could not be read on this computer. Paste it again to reconnect.'
+      : state.hasApiKey && state.keyValid ? 'Saved and verified ✓' : 'Not saved';
     $('set-key-status').classList.toggle('connect-row__sub--ok', state.hasApiKey && state.keyValid);
-    setVisible($('set-clear-key-btn'), state.hasApiKey);
+    setVisible($('set-clear-key-btn'), state.hasApiKey || state.apiKeyUnreadable);
 
-    $('set-fw-status').textContent = state.hasFireworksKey
-      ? 'Active ✓ — Fireworks AI classifying emails & drafting replies'
-      : 'Optional — paste your Fireworks key to activate AI triage';
+    $('set-fw-status').textContent = state.fireworksKeyUnreadable
+      ? 'Your saved Fireworks key could not be read on this computer. Paste it again to reconnect.'
+      : state.hasFireworksKey
+        ? 'Active ✓ — Fireworks AI classifying emails & drafting replies'
+        : 'Optional — paste your Fireworks key to activate AI triage';
     $('set-fw-status').classList.toggle('connect-row__sub--ok', state.hasFireworksKey);
-    setVisible($('set-clear-fw-btn'), state.hasFireworksKey);
+    setVisible($('set-clear-fw-btn'), state.hasFireworksKey || state.fireworksKeyUnreadable);
 
     $('set-gmail-status').textContent = state.gmail
       ? (state.accountLabels.gmail ? `Connected as ${state.accountLabels.gmail} ✓` : 'Connected ✓')
@@ -1729,6 +1735,7 @@
       if (res && res.ok) {
         $('set-fw-input').value = '';
         state.hasFireworksKey = true;
+        state.fireworksKeyUnreadable = false;
         if (res.usage) renderUsage(res.usage);
         await populateFireworksModels(res.models || null);
         fb.textContent = `Fireworks key verified & active ✓ (${(res.models || []).length} models loaded)`;
@@ -1744,6 +1751,7 @@
     $('set-clear-fw-btn').addEventListener('click', async () => {
       await window.triageApp.clearFireworksKey();
       state.hasFireworksKey = false;
+      state.fireworksKeyUnreadable = false;
       setVisible($('fw-inline-feedback'), false);
       setVisible($('fw-test-feedback'), false);
       renderSettings();
@@ -1809,7 +1817,7 @@
       btn.disabled = false; btn.textContent = 'Verify Key';
       if (res && res.keyValid) {
         $('onb-key-input').value = '';
-        state.hasApiKey = true; state.keyValid = true;
+        state.hasApiKey = true; state.keyValid = true; state.apiKeyUnreadable = false;
         state.github = Boolean(res.github); state.gmail = Boolean(res.gmail);
         state.accountLabels = res.accountLabels || { github: '', gmail: '' };
         fb.textContent = 'Key verified!'; fb.className = 'field-feedback field-feedback--ok'; setVisible(fb, true);
@@ -1917,7 +1925,7 @@
       const res = await window.triageApp.saveApiKey(k);
       if (res && res.keyValid) {
         $('set-key-input').value = '';
-        state.hasApiKey = true; state.keyValid = true;
+        state.hasApiKey = true; state.keyValid = true; state.apiKeyUnreadable = false;
         state.github = Boolean(res.github); state.gmail = Boolean(res.gmail);
         renderSettings();
       } else {
@@ -1926,7 +1934,7 @@
     });
     $('set-clear-key-btn').addEventListener('click', async () => {
       await window.triageApp.clearApiKey();
-      state.hasApiKey = false; state.keyValid = false; state.github = false; state.gmail = false;
+      state.hasApiKey = false; state.keyValid = false; state.apiKeyUnreadable = false; state.github = false; state.gmail = false;
       renderSettings();
     });
     $('set-connect-gmail-btn').addEventListener('click', () => triggerConnect('gmail', $('set-connect-gmail-btn')));
@@ -2052,7 +2060,9 @@
 
     const initial = await window.triageApp.getState();
     state.hasApiKey = Boolean(initial.hasApiKey);
+    state.apiKeyUnreadable = Boolean(initial.apiKeyUnreadable);
     state.hasFireworksKey = Boolean(initial.hasFireworksKey);
+    state.fireworksKeyUnreadable = Boolean(initial.fireworksKeyUnreadable);
     state.settings = initial.settings || state.settings;
     state.workspace = state.settings.workspace === 'smb' ? 'smb' : 'enterprise';
     state.history = Array.isArray(initial.history) ? initial.history : [];

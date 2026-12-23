@@ -24,6 +24,7 @@ const {
   chatComplete,
 } = require('./ai-engine');
 const { removeAppDataDirs } = require('./reset-app-data');
+const { readSecret, writeSecret } = require('./secret-store');
 
 const BRIDGE_PATH = app.isPackaged
   ? path.join(process.resourcesPath, 'bridge.py')
@@ -135,32 +136,20 @@ function deleteCrmContact(email) {
 }
 
 function saveSecretFile(filePath, secret) {
-  const trimmed = String(secret || '').trim();
-  if (!trimmed) {
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    return false;
-  }
-  if (safeStorage.isEncryptionAvailable()) {
-    const encrypted = safeStorage.encryptString(trimmed);
-    fs.writeFileSync(filePath, JSON.stringify({ enc: true, data: encrypted.toString('base64') }), { mode: 0o600 });
-  } else {
-    fs.writeFileSync(filePath, JSON.stringify({ enc: false, data: Buffer.from(trimmed, 'utf8').toString('base64') }), { mode: 0o600 });
-  }
-  return true;
+  return writeSecret(filePath, secret, safeStorage);
 }
 
+// Returns the saved secret, '' when none is saved, or null when a saved
+// secret exists but cannot be read on this machine (for example when the
+// OS keychain entry that protects it is gone). It never returns
+// ciphertext as if it were the secret.
 function readSecretFile(filePath) {
-  if (!fs.existsSync(filePath)) return '';
-  try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    const buf = Buffer.from(parsed.data, 'base64');
-    if (parsed.enc && safeStorage.isEncryptionAvailable()) {
-      return safeStorage.decryptString(buf);
-    }
-    return buf.toString('utf8');
-  } catch {
-    return '';
-  }
+  const res = readSecret(filePath, safeStorage);
+  return res.state === 'unreadable' ? null : res.value;
+}
+
+function secretFileUnreadable(filePath) {
+  return readSecret(filePath, safeStorage).state === 'unreadable';
 }
 
 function getHistoryPath() {
@@ -322,39 +311,14 @@ function writeSettings(next) {
 }
 
 function saveApiKey(key) {
-  const trimmed = String(key || '').trim();
-  const keyPath = getKeyPath();
-  if (!trimmed) {
-    if (fs.existsSync(keyPath)) fs.unlinkSync(keyPath);
-    return false;
-  }
-  if (safeStorage.isEncryptionAvailable()) {
-    const encrypted = safeStorage.encryptString(trimmed);
-    fs.writeFileSync(keyPath, JSON.stringify({ enc: true, data: encrypted.toString('base64') }), {
-      mode: 0o600,
-    });
-  } else {
-    // Fallback if OS keychain is unavailable (permissions restricted to owner).
-    fs.writeFileSync(keyPath, JSON.stringify({ enc: false, data: Buffer.from(trimmed, 'utf8').toString('base64') }), {
-      mode: 0o600,
-    });
-  }
-  return true;
+  return writeSecret(getKeyPath(), key, safeStorage);
 }
 
+// Same contract as readSecretFile: the saved key, '' when none is saved,
+// or null when the saved key cannot be read on this machine.
 function readApiKey() {
-  const keyPath = getKeyPath();
-  if (!fs.existsSync(keyPath)) return '';
-  try {
-    const parsed = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
-    const buf = Buffer.from(parsed.data, 'base64');
-    if (parsed.enc && safeStorage.isEncryptionAvailable()) {
-      return safeStorage.decryptString(buf);
-    }
-    return buf.toString('utf8');
-  } catch {
-    return '';
-  }
+  const res = readSecret(getKeyPath(), safeStorage);
+  return res.state === 'unreadable' ? null : res.value;
 }
 
 function hasApiKey() {
@@ -456,7 +420,9 @@ app.on('window-all-closed', () => {
 ipcMain.handle('get-state', async () => {
   return {
     hasApiKey: hasApiKey(),
+    apiKeyUnreadable: secretFileUnreadable(getKeyPath()),
     hasFireworksKey: Boolean(readSecretFile(getFireworksKeyPath())),
+    fireworksKeyUnreadable: secretFileUnreadable(getFireworksKeyPath()),
     settings: readSettings(),
     history: readHistory(),
     crm: readCrm(),
@@ -504,6 +470,9 @@ ipcMain.handle('list-fireworks-models', async () => {
 
 ipcMain.handle('test-fireworks-model', async (_event, modelId) => {
   const key = readSecretFile(getFireworksKeyPath());
+  if (key === null) {
+    return { ok: false, errorCode: 'key_unreadable', detail: 'Your saved Fireworks key could not be read on this computer. Paste it again to reconnect.' };
+  }
   const settings = readSettings();
   const target = modelId || settings.fireworksModel || DEFAULT_FIREWORKS_MODEL;
   const res = await testFireworksModel(key, target);

@@ -234,3 +234,72 @@ test('reset-app-data helpers resolve platform dirs and remove only target temp d
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+// ---- secret-store: saved keys must never come back as ciphertext ----
+
+const fs = require('node:fs');
+const os = require('node:os');
+const { readSecret, writeSecret } = require('../secret-store');
+
+function tmpSecretPath() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-secret-'));
+  return path.join(dir, 'test.key');
+}
+
+const noEncryptionStorage = {
+  isEncryptionAvailable: () => false,
+  encryptString: () => { throw new Error('encryption unavailable'); },
+  decryptString: () => { throw new Error('encryption unavailable'); },
+};
+
+// Reversible stand-in for Electron safeStorage (XOR with a fixed byte).
+const xorStorage = {
+  isEncryptionAvailable: () => true,
+  encryptString: (s) => Buffer.from([...Buffer.from(s, 'utf8')].map((b) => b ^ 0x5a)),
+  decryptString: (buf) => Buffer.from([...buf].map((b) => b ^ 0x5a)).toString('utf8'),
+};
+
+test('readSecret: enc=true with encryption unavailable is unreadable, never ciphertext', () => {
+  const p = tmpSecretPath();
+  assert.equal(writeSecret(p, 'fw_test_key_123', xorStorage), true);
+  const onDisk = JSON.parse(fs.readFileSync(p, 'utf8'));
+  assert.equal(onDisk.enc, true);
+  const res = readSecret(p, noEncryptionStorage);
+  assert.equal(res.state, 'unreadable');
+  assert.equal(res.value, '');
+});
+
+test('readSecret: enc=true with a failing decrypt is unreadable, not an empty key', () => {
+  const p = tmpSecretPath();
+  writeSecret(p, 'fw_test_key_123', xorStorage);
+  const brokenStorage = {
+    isEncryptionAvailable: () => true,
+    decryptString: () => { throw new Error('keychain mismatch'); },
+  };
+  const res = readSecret(p, brokenStorage);
+  assert.equal(res.state, 'unreadable');
+  assert.equal(res.value, '');
+});
+
+test('readSecret: enc=false round trip still works without encryption', () => {
+  const p = tmpSecretPath();
+  assert.equal(writeSecret(p, 'plain-secret', noEncryptionStorage), true);
+  const onDisk = JSON.parse(fs.readFileSync(p, 'utf8'));
+  assert.equal(onDisk.enc, false);
+  assert.deepEqual(readSecret(p, noEncryptionStorage), { state: 'ok', value: 'plain-secret' });
+});
+
+test('readSecret: enc=true round trip works when decryption is available', () => {
+  const p = tmpSecretPath();
+  writeSecret(p, 'fw_round_trip', xorStorage);
+  assert.deepEqual(readSecret(p, xorStorage), { state: 'ok', value: 'fw_round_trip' });
+});
+
+test('readSecret: missing file reports missing, and an empty write removes the file', () => {
+  const p = tmpSecretPath();
+  assert.deepEqual(readSecret(p, noEncryptionStorage), { state: 'missing', value: '' });
+  writeSecret(p, 'x', noEncryptionStorage);
+  assert.equal(fs.existsSync(p), true);
+  assert.equal(writeSecret(p, '', noEncryptionStorage), false);
+  assert.equal(fs.existsSync(p), false);
+});
