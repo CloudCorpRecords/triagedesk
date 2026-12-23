@@ -42,9 +42,9 @@ The GitHub workspace, pointed at a real repo and ready to run:
 
 ![GitHub workspace](docs/assets/workspace-github.png)
 
-The morning board at the approval gate, shown with sample data (clearly labelled in the app; no real accounts are touched in preview mode):
+The morning board at the approval gate during a live run on ComposioHQ/composio: 15 real open issues triaged into a summary draft, waiting on the user decision. Nothing sends without an explicit approve:
 
-![Approval gate with sample data](docs/assets/gate-sample-board.png)
+![Approval gate during a live run](docs/assets/gate-live-run.png)
 
 The Small Business inbox workspace:
 
