@@ -27,8 +27,8 @@
 - **Mac (easiest):** Download this repo and double-click **`Start Triage Desk.command`**.
 - **Any terminal:**
   ```bash
-  git clone <your-repo-url>
-  cd "composio product"
+  git clone https://github.com/CloudCorpRecords/triagedesk.git
+  cd triagedesk
   npm start
   ```
 
