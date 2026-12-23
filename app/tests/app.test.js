@@ -303,3 +303,131 @@ test('readSecret: missing file reports missing, and an empty write removes the f
   assert.equal(writeSecret(p, '', noEncryptionStorage), false);
   assert.equal(fs.existsSync(p), false);
 });
+
+
+// ---- GitHub board AI enrichment (app layer over the rules engine) ----
+
+function sampleTriagedIssues() {
+  return [
+    { number: 101, title: '[Bug]: ZENDESK_OPEN_USERS_PROFILE fails in agent browser', labels: ['bug'], author: 'Jmanav', priority: 'P2', owner: 'maintainers', note: 'Reported bug — needs a look from the team.' },
+    { number: 102, title: '[Bug] Snapchat Ad Squad incorrect optimization_goal enum', labels: ['bug'], author: 'ittao', priority: 'P2', owner: 'maintainers', note: 'Reported bug — needs a look from the team.' },
+    { number: 103, title: 'Docs: add a Python tool schema example', labels: ['docs'], author: 'fayzkk889', priority: 'P3', owner: 'docs-team', note: 'Help or documentation update — usually quick to fix.' },
+  ];
+}
+
+function sampleSummaryBody(items) {
+  const lines = ['GitHub issue triage for ComposioHQ/composio', `${items.length} open issue(s) triaged.`, ''];
+  for (const item of items) {
+    lines.push(`#${item.number} [${item.priority} -> ${item.owner}] ${item.title}`);
+    lines.push(`    Labels: ${item.labels.join(', ')} | Reported by: ${item.author}`);
+    lines.push(`    Note: ${item.note}`);
+  }
+  return lines.join('\n');
+}
+
+const stubChatOk = (items) => async () => ({
+  ok: true,
+  text: JSON.stringify({ items }),
+  provider: 'local',
+  model: 'stub-model',
+  usage: { tokens: 42, cost: 0 },
+});
+
+test('applyAiReasonsToIssues replaces only the note text', () => {
+  const triaged = sampleTriagedIssues();
+  const out = aiEngine.applyAiReasonsToIssues(triaged, [
+    { index: 0, why: 'The Zendesk profile tool is mislabeled read-only, so agents hit write-scope errors.' },
+    { index: 2, why: '' },
+  ]);
+  assert.equal(out[0].note, 'The Zendesk profile tool is mislabeled read-only, so agents hit write-scope errors.');
+  assert.equal(out[0].aiReason, true);
+  assert.equal(out[0].priority, 'P2');
+  assert.equal(out[0].owner, 'maintainers');
+  assert.equal(out[1].note, triaged[1].note);
+  assert.equal(out[2].note, triaged[2].note);
+  assert.equal(triaged[0].note, 'Reported bug — needs a look from the team.');
+});
+
+test('applyAiReasonsToSummaryBody rewrites Note lines in order, duplicates included', () => {
+  const before = sampleTriagedIssues();
+  const after = aiEngine.applyAiReasonsToIssues(before, [
+    { index: 0, why: 'Reason for 101.' },
+    { index: 1, why: 'Reason for 102.' },
+  ]);
+  const body = sampleSummaryBody(before);
+  const out = aiEngine.applyAiReasonsToSummaryBody(body, before, after);
+  assert.ok(out.includes('    Note: Reason for 101.'));
+  assert.ok(out.includes('    Note: Reason for 102.'));
+  assert.ok(out.indexOf('Reason for 101.') < out.indexOf('Reason for 102.'));
+  assert.ok(!out.includes('Reported bug — needs a look from the team.'));
+  assert.ok(out.includes('    Note: Help or documentation update — usually quick to fix.'));
+});
+
+test('triageIssuesWithAi parses stubbed AI reasons', async () => {
+  const res = await aiEngine.triageIssuesWithAi({
+    provider: 'local',
+    issues: sampleTriagedIssues(),
+    repo: 'ComposioHQ/composio',
+    chatCompleteImpl: stubChatOk([{ index: 1, why: 'Snapchat enum mismatch breaks ad squad creation.' }]),
+  });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.results, [{ index: 1, why: 'Snapchat enum mismatch breaks ad squad creation.' }]);
+  assert.equal(res.usage.tokens, 42);
+});
+
+test('triageIssuesWithAi stays off for provider off and demands a key for fireworks', async () => {
+  let calls = 0;
+  const counting = async () => { calls += 1; return { ok: true, text: '{}' }; };
+  const off = await aiEngine.triageIssuesWithAi({ provider: 'off', issues: sampleTriagedIssues(), chatCompleteImpl: counting });
+  assert.equal(off.ok, false);
+  const noKey = await aiEngine.triageIssuesWithAi({ provider: 'fireworks', fireworksKey: '', issues: sampleTriagedIssues(), chatCompleteImpl: counting });
+  assert.equal(noKey.ok, false);
+  assert.equal(calls, 0);
+});
+
+test('enrichEnterpriseGateEvent returns the event unchanged when provider is off', async () => {
+  const ev = { type: 'gate_waiting', workspace: 'enterprise', owner: 'ComposioHQ', repo: 'composio', triaged: sampleTriagedIssues(), body: '' };
+  ev.body = sampleSummaryBody(ev.triaged);
+  const out = await aiEngine.enrichEnterpriseGateEvent(ev, {
+    aiProvider: 'off',
+    chatCompleteImpl: async () => { throw new Error('must not be called'); },
+  });
+  assert.equal(out, ev);
+});
+
+test('enrichEnterpriseGateEvent enriches notes and body with a stubbed AI', async () => {
+  const ev = { type: 'gate_waiting', workspace: 'enterprise', owner: 'ComposioHQ', repo: 'composio', triaged: sampleTriagedIssues(), body: '' };
+  ev.body = sampleSummaryBody(ev.triaged);
+  let usageSeen = null;
+  const out = await aiEngine.enrichEnterpriseGateEvent(ev, {
+    aiProvider: 'local',
+    onUsage: (u) => { usageSeen = u; },
+    chatCompleteImpl: stubChatOk([
+      { index: 0, why: 'Zendesk profile tool is tagged read-only but needs write scopes.' },
+      { index: 1, why: 'Snapchat enum mismatch breaks ad squad creation.' },
+      { index: 2, why: 'A schema example would unblock Python users wiring custom tools.' },
+    ]),
+  });
+  assert.notEqual(out, ev);
+  assert.equal(out.triaged[0].note, 'Zendesk profile tool is tagged read-only but needs write scopes.');
+  assert.equal(out.triaged[1].note, 'Snapchat enum mismatch breaks ad squad creation.');
+  assert.equal(out.triaged[0].priority, 'P2');
+  assert.ok(out.body.includes('Note: Zendesk profile tool is tagged read-only but needs write scopes.'));
+  assert.ok(!out.body.includes('Reported bug — needs a look from the team.'));
+  assert.equal(usageSeen.tokens, 42);
+  assert.equal(ev.triaged[0].note, 'Reported bug — needs a look from the team.');
+});
+
+test('enrichEnterpriseGateEvent falls back to rules reasons when the AI fails', async () => {
+  const ev = { type: 'gate_waiting', workspace: 'enterprise', owner: 'ComposioHQ', repo: 'composio', triaged: sampleTriagedIssues(), body: '' };
+  ev.body = sampleSummaryBody(ev.triaged);
+  const traces = [];
+  const out = await aiEngine.enrichEnterpriseGateEvent(ev, {
+    aiProvider: 'local',
+    onTrace: (stage, title) => traces.push(title),
+    chatCompleteImpl: async () => ({ ok: false, errorCode: 'network_error', detail: 'down' }),
+  });
+  assert.equal(out, ev);
+  assert.equal(out.triaged[0].note, 'Reported bug — needs a look from the team.');
+  assert.deepEqual(traces, ['AI reasons unavailable']);
+});

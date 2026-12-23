@@ -124,6 +124,10 @@ Core Engine (triage.py)
    - The key is passed to `bridge.py` via process environment only — never on the command line, never written to logs, and never sent back to the renderer UI in plaintext.
 5. **Friendly error translation:** `app/bridge.py` catches `triage.LiveError`, `ValueError`, and `RuntimeError` and maps them to structured error codes (`invalid_key`, `github_not_connected`, `gmail_not_connected`, `repo_not_found`, `rate_limited`, `network_error`, `invalid_input`, `unknown`) so the UI always shows plain-English guidance and a one-click fix button.
 
+### Where AI touches the GitHub board
+
+The engine stays rules-based: `triage.py` assigns every issue its priority and team from visible label rules, and that never changes. What changed (v1.0.2) is the app layer around it. When the user turns on an AI provider in Settings (Local Underkeel or Fireworks), the Electron main process passes the triaged issues through `enrichEnterpriseGateEvent()` in `app/ai-engine.js` before the approval board is shown, and the AI writes a specific one-sentence reason for each issue, replacing the generic rules note on the card and in the summary email. Priorities and team assignments always remain the rules engine's. If the provider is off, unreachable, or returns unusable output, the board quietly keeps the rules reasons, exactly as before. AI still ships off by default; enrichment only ever happens because the user turned a provider on.
+
 ---
 
 ## 8. Notes for Future Improvements to `triage.py`

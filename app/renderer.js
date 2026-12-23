@@ -350,9 +350,32 @@
           aiBadge.className = state.hasFireworksKey ? 'history-pill history-pill--sent' : 'history-pill';
         }
       }
+      updateReplyPlaceholder();
     }
 
     renderHistory();
+  }
+
+
+  // The reply box hint must name the provider the user actually picked,
+  // not always Fireworks.
+  function updateReplyPlaceholder() {
+    const ta = $('reply-body-input');
+    if (!ta) return;
+    const prov = (state.settings && state.settings.aiProvider) || 'off';
+    if (prov === 'local') {
+      ta.placeholder = 'Write your reply here, or let Local AI (Underkeel) draft it for you…';
+    } else if (prov === 'fireworks') {
+      ta.placeholder = state.hasFireworksKey
+        ? 'Write your reply here, or let Fireworks AI draft it for you…'
+        : 'Write your reply here (add your Fireworks key in Settings for smart auto-drafts)…';
+    } else {
+      ta.placeholder = 'Write your reply here (or turn on AI in Settings for smart auto-drafts)…';
+    }
+    const badge = $('reply-ai-badge');
+    if (badge) {
+      badge.textContent = prov === 'local' ? 'Local AI Draft' : prov === 'fireworks' ? 'Fireworks AI Draft' : 'AI Draft';
+    }
   }
 
   // ---- Settings & Live Usage Rendering ----
@@ -512,6 +535,7 @@
     setVisible($('ai-fireworks-pane'), prov === 'fireworks');
     if (prov === 'local') renderUnderkeelPanel();
     if (prov === 'fireworks' && !$('set-fw-model-select').options.length) populateFireworksModels();
+    updateReplyPlaceholder();
 
     $('set-key-status').textContent = state.apiKeyUnreadable
       ? 'Your saved Composio key could not be read on this computer. Paste it again to reconnect.'

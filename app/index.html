@@ -468,7 +468,7 @@
             </label>
           </div>
           <label class="field" style="margin-bottom: 14px;">
-            <span class="field__label">About your business (used by Fireworks AI to write real replies)</span>
+            <span class="field__label">About your business (used by AI to write real replies)</span>
             <input id="set-business-desc" type="text" class="input" placeholder="e.g. Local bakery making custom wedding cakes & pastries, open Tue-Sun 7am-6pm" />
           </label>
           <div class="repo-helper-box">
@@ -529,7 +529,7 @@
         <div class="settings-header">
           <div>
             <h2>Composio App Market</h2>
-            <p class="muted tiny">Connect any app in one click via <code>@composio/core</code> and inspect the live tools your agent can pull at runtime.</p>
+            <p class="muted tiny">Connect any app in one click and see the live tools Triage Desk can use with it.</p>
           </div>
           <div class="inline-actions" style="margin:0;">
             <input id="apps-search-input" type="search" class="input input--sm" style="width:260px;" placeholder="Search apps (Slack, Calendar, Stripe…)" />
@@ -703,7 +703,7 @@
               <button type="button" class="muse-filter" data-gate-filter="all">All</button>
               <button type="button" class="muse-filter" data-gate-filter="low">Promos &amp; Low</button>
             </div>
-            <p class="muse-hint">Click any card to include or skip it. Click its priority dot to change urgency.</p>
+            <p class="muse-hint">Click a card to open it. Use the In Summary button on a card to include or skip it, and click its priority label to change urgency.</p>
             <div id="issues-list" class="muse-cards-list"></div>
           </div>
 
@@ -749,14 +749,14 @@
                     <div class="email-meta-row">
                       <span class="email-meta-label">Draft to</span>
                       <span id="reply-to-label" class="email-meta-value"></span>
-                      <span id="reply-ai-badge" class="history-pill history-pill--sent hidden" style="margin-left:auto;">Fireworks AI Draft</span>
+                      <span id="reply-ai-badge" class="history-pill history-pill--sent hidden" style="margin-left:auto;">AI Draft</span>
                     </div>
                     <div class="email-meta-row email-meta-row--input">
                       <label class="email-meta-label" for="reply-subject-input">Subject</label>
                       <input id="reply-subject-input" type="text" class="email-subject-input" />
                     </div>
                   </div>
-                  <textarea id="reply-body-input" class="muse-paper__body" rows="7" style="min-height:170px;" placeholder="Write your reply here (or add a Fireworks AI key in Settings for smart auto-drafts)…" aria-label="Reply draft body"></textarea>
+                  <textarea id="reply-body-input" class="muse-paper__body" rows="7" style="min-height:170px;" placeholder="Write your reply here…" aria-label="Reply draft body"></textarea>
                 </div>
 
                 <p id="reply-feedback" class="field-feedback hidden" style="margin: 0 0 10px;"></p>

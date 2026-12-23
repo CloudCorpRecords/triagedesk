@@ -22,6 +22,7 @@ const {
   getUnderkeelStatus,
   downloadLocalModel,
   chatComplete,
+  enrichEnterpriseGateEvent,
 } = require('./ai-engine');
 const { removeAppDataDirs } = require('./reset-app-data');
 const { readSecret, writeSecret } = require('./secret-store');
@@ -998,7 +999,7 @@ ipcMain.handle('start-run', async (_event, options) => {
   const workspace = options && options.workspace === 'smb' ? 'smb' : 'enterprise';
   const apiKey = mode === 'live' ? readApiKey() : '';
 
-  const emitToRenderer = (ev) => {
+  const forwardRunEvent = (ev) => {
     if (ev && ev.type === 'gate_waiting') {
       lastGateDraft = {
         subject: ev.subject || '',
@@ -1031,6 +1032,35 @@ ipcMain.handle('start-run', async (_event, options) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('run-event', ev);
     }
+  };
+
+  // Enterprise (GitHub) board: when the user has turned a provider on,
+  // enrich the gate event with AI-written reasons at the app layer. The
+  // bridge blocks waiting for the gate decision, so holding this one
+  // event until enrichment finishes cannot reorder the run. Any failure
+  // forwards the original event (rules reasons) untouched, and a run
+  // cancelled mid-enrichment never surfaces a stale gate.
+  const emitToRenderer = (ev) => {
+    const aiProvider = settings.aiProvider || 'off';
+    const canEnrich = ev && ev.type === 'gate_waiting' && ev.workspace === 'enterprise'
+      && aiProvider !== 'off' && Array.isArray(ev.triaged) && ev.triaged.length > 0;
+    if (!canEnrich) {
+      forwardRunEvent(ev);
+      return;
+    }
+    enrichEnterpriseGateEvent(ev, {
+      aiProvider,
+      underkeelUrl: settings.underkeelUrl || DEFAULT_UNDERKEEL_URL,
+      localModel: settings.localModel || DEFAULT_LOCAL_MODEL,
+      fireworksKey: aiProvider === 'fireworks' ? readSecretFile(getFireworksKeyPath()) : '',
+      fireworksModel: settings.fireworksModel,
+      onUsage: (u) => recordAiUsage(u.tokens, u.cost),
+      onTrace: (stage, title, detail) => forwardRunEvent({ type: 'trace', mode, stage, title, detail }),
+    }).then((enriched) => {
+      if (activeRunProc === proc) forwardRunEvent(enriched);
+    }).catch(() => {
+      if (activeRunProc === proc) forwardRunEvent(ev);
+    });
   };
 
   // Workspace 1: Small Business (Customer Inbox) — runs directly on @composio/core SDK + AI Engine (only if user opted in)

@@ -373,6 +373,195 @@ async function triageEmailsWithAi({
   }
 }
 
+
+/**
+ * Ask the active AI provider for a specific, per-issue reason for GitHub
+ * issues that the rules engine (triage.py) already sorted. The AI only
+ * writes the "why" text; priority and team always stay with the rules.
+ * Any failure returns { ok: false } so callers fall back to the rules
+ * reasons without surfacing an error.
+ */
+async function triageIssuesWithAi({
+  provider = 'local',
+  underkeelUrl = DEFAULT_UNDERKEEL_URL,
+  localModel = DEFAULT_LOCAL_MODEL,
+  fireworksKey = '',
+  fireworksModel = DEFAULT_FIREWORKS_MODEL,
+  issues = [],
+  repo = '',
+  timeoutMs = 60000,
+  chatCompleteImpl = null,
+} = {}) {
+  if (!Array.isArray(issues) || !issues.length) return { ok: false, results: null, usage: null };
+  if (!provider || provider === 'off' || provider === 'none') return { ok: false, results: null, usage: null };
+  if (provider === 'fireworks' && !String(fireworksKey || '').trim()) return { ok: false, results: null, usage: null };
+
+  const compactIssues = issues.map((item, i) => ({
+    index: i,
+    number: item.number,
+    title: String(item.title || '').slice(0, 220),
+    labels: Array.isArray(item.labels) ? item.labels : [],
+    author: item.author || '',
+    rulesPriority: item.priority || '',
+    rulesTeam: item.owner || '',
+    rulesReason: item.note || '',
+  }));
+
+  const systemPrompt = [
+    `You are a triage assistant for the GitHub repository "${repo || 'this repository'}".`,
+    'A rules engine has already assigned each issue a priority and a team. Do NOT change those.',
+    'For each issue, write exactly one plain sentence (at most 30 words) explaining specifically why this issue matters or what it needs, based on its title and labels.',
+    'Be concrete: name the affected feature, tool, or failure from the title. Never write generic filler like "needs a look from the team" or "reported bug".',
+    'Respond with ONLY valid JSON (no markdown fences): {"items":[{"index":0,"why":"one specific sentence"}]}',
+  ].join('\n');
+
+  const call = chatCompleteImpl || chatComplete;
+  let timer = null;
+  let res;
+  try {
+    res = await Promise.race([
+      call({
+        provider,
+        underkeelUrl,
+        localModel,
+        fireworksKey,
+        fireworksModel,
+        jsonMode: true,
+        maxTokens: 1800,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: JSON.stringify({ issues: compactIssues }) },
+        ],
+      }),
+      new Promise((resolve) => {
+        timer = setTimeout(
+          () => resolve({ ok: false, errorCode: 'timeout', detail: 'AI request timed out.' }),
+          Math.max(1000, timeoutMs || 60000)
+        );
+      }),
+    ]);
+  } catch {
+    return { ok: false, results: null, usage: null };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+
+  if (!res || !res.ok) return { ok: false, results: null, usage: null };
+
+  try {
+    const jsonMatch = res.text.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : res.text);
+    const items = Array.isArray(parsed.items) ? parsed.items : [];
+    const cleaned = items
+      .filter((r) => r && Number.isFinite(Number(r.index)) && typeof r.why === 'string' && r.why.trim())
+      .map((r) => ({ index: Number(r.index), why: r.why.trim() }));
+    if (!cleaned.length) return { ok: false, results: null, usage: res.usage || null };
+    return { ok: true, results: cleaned, usage: res.usage || null, provider: res.provider, model: res.model };
+  } catch {
+    return { ok: false, results: null, usage: res.usage || null };
+  }
+}
+
+/**
+ * Merge AI reasons into rules-triaged issues. Only the note text changes;
+ * priority, team, and every other field stay exactly as the rules engine
+ * produced them. Issues without an AI reason keep their rules note.
+ */
+function applyAiReasonsToIssues(triaged, results) {
+  if (!Array.isArray(triaged)) return triaged;
+  if (!Array.isArray(results) || !results.length) return triaged;
+  const byIdx = new Map(results.map((r) => [Number(r.index), r]));
+  return triaged.map((item, idx) => {
+    const r = byIdx.get(idx);
+    if (!r || typeof r.why !== 'string' || !r.why.trim()) return item;
+    return { ...item, note: r.why.trim(), aiReason: true };
+  });
+}
+
+/**
+ * Rewrite the "Note:" lines of a triage.py summary body so the email the
+ * human approves carries the same reasons as the board. Items appear in
+ * the body in the same order as the triaged list, so replacements walk
+ * forward with a cursor (several issues can share one generic rules note).
+ */
+function applyAiReasonsToSummaryBody(body, before, after) {
+  if (typeof body !== 'string' || !body) return body;
+  if (!Array.isArray(before) || !Array.isArray(after)) return body;
+  let out = body;
+  let cursor = 0;
+  for (let i = 0; i < before.length; i += 1) {
+    const oldNote = before[i] && before[i].note;
+    const newNote = after[i] && after[i].note;
+    if (!oldNote || !newNote || oldNote === newNote) continue;
+    const needle = `Note: ${oldNote}`;
+    const at = out.indexOf(needle, cursor);
+    if (at === -1) continue;
+    const replacement = `Note: ${newNote}`;
+    out = out.slice(0, at) + replacement + out.slice(at + needle.length);
+    cursor = at + replacement.length;
+  }
+  return out;
+}
+
+/**
+ * Enrich one enterprise (GitHub) gate_waiting event with AI reasons at
+ * the app layer. The bridge/triage.py engine stays rules-based; this runs
+ * after the engine, only when the user has turned a provider on. Returns
+ * the event unchanged on any failure (provider off, key unreadable,
+ * provider down, unusable output) so the board keeps the rules reasons.
+ * onUsage / onTrace mirror the SMB path's bookkeeping hooks.
+ */
+async function enrichEnterpriseGateEvent(ev, {
+  aiProvider = 'off',
+  underkeelUrl = DEFAULT_UNDERKEEL_URL,
+  localModel = DEFAULT_LOCAL_MODEL,
+  fireworksKey = '',
+  fireworksModel = DEFAULT_FIREWORKS_MODEL,
+  onUsage = null,
+  onTrace = null,
+  chatCompleteImpl = null,
+} = {}) {
+  if (!ev || !Array.isArray(ev.triaged) || !ev.triaged.length) return ev;
+  if (!aiProvider || aiProvider === 'off' || aiProvider === 'none') return ev;
+  if (aiProvider === 'fireworks' && !String(fireworksKey || '').trim()) {
+    if (typeof onTrace === 'function') {
+      onTrace('ai_triage', 'AI reasons skipped', 'The Fireworks key could not be read, so the board keeps the standard reasons.');
+    }
+    return ev;
+  }
+  const ai = await triageIssuesWithAi({
+    provider: aiProvider,
+    underkeelUrl,
+    localModel,
+    fireworksKey,
+    fireworksModel,
+    issues: ev.triaged,
+    repo: `${ev.owner || ''}/${ev.repo || ''}`,
+    chatCompleteImpl,
+  });
+  if (!ai.ok || !Array.isArray(ai.results)) {
+    if (typeof onTrace === 'function') {
+      onTrace('ai_triage', 'AI reasons unavailable', 'The AI did not respond, so the board keeps the standard reasons.');
+    }
+    return ev;
+  }
+  if (ai.usage && typeof onUsage === 'function') {
+    onUsage(ai.usage);
+  }
+  const enriched = applyAiReasonsToIssues(ev.triaged, ai.results);
+  const changed = enriched.filter((item, i) => item.note !== ev.triaged[i].note).length;
+  if (typeof onTrace === 'function') {
+    const label = ai.provider === 'local' ? `Local AI (Underkeel · ${ai.model})` : `Fireworks AI (${ai.model})`;
+    onTrace('ai_triage', `${label} wrote issue reasons`, `${changed} of ${ev.triaged.length} issue(s) enriched (${ai.usage ? ai.usage.tokens : 0} tokens)`);
+  }
+  if (!changed) return ev;
+  return {
+    ...ev,
+    triaged: enriched,
+    body: applyAiReasonsToSummaryBody(ev.body || '', ev.triaged, enriched),
+  };
+}
+
 module.exports = {
   DEFAULT_UNDERKEEL_URL,
   DEFAULT_LOCAL_MODEL,
@@ -382,4 +571,8 @@ module.exports = {
   downloadLocalModel,
   chatComplete,
   triageEmailsWithAi,
+  triageIssuesWithAi,
+  applyAiReasonsToIssues,
+  applyAiReasonsToSummaryBody,
+  enrichEnterpriseGateEvent,
 };
