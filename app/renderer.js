@@ -10,12 +10,12 @@
     gmail: false,
     accountLabels: { github: '', gmail: '' },
     connectedApps: [],
-    workspace: 'smb',
+    workspace: 'enterprise',
     wizardStep: 1,
     history: [],
     crm: [],
     settings: {
-      workspace: 'smb',
+      workspace: 'enterprise',
       businessName: '',
       owner: '',
       repo: '',
@@ -1967,6 +1967,25 @@
       renderWizard();
       showView('onboarding');
     });
+    $('reset-app-data-btn').addEventListener('click', async () => {
+      if (!window.confirm('Remove all saved settings, keys, history, and contacts? You will need to restart Triage Desk afterward.')) {
+        return;
+      }
+      const btn = $('reset-app-data-btn');
+      const fb = $('reset-app-data-feedback');
+      btn.disabled = true;
+      const res = await window.triageApp.resetAppData();
+      if (res && res.ok) {
+        const removedText = res.removed && res.removed.length ? res.removed.join(', ') : 'saved app data';
+        fb.textContent = `Removed ${removedText}. Quit and restart Triage Desk to start onboarding.`;
+        fb.className = 'field-feedback field-feedback--ok';
+      } else {
+        btn.disabled = false;
+        fb.textContent = `Could not remove all files: ${(res && res.errors && res.errors.join('; ')) || 'unknown error'}`;
+        fb.className = 'field-feedback field-feedback--err';
+      }
+      setVisible(fb, true);
+    });
 
     // Gate filters, Running & Complete
     document.querySelectorAll('[data-gate-filter]').forEach((btn) => {
@@ -2035,7 +2054,7 @@
     state.hasApiKey = Boolean(initial.hasApiKey);
     state.hasFireworksKey = Boolean(initial.hasFireworksKey);
     state.settings = initial.settings || state.settings;
-    state.workspace = state.settings.workspace === 'enterprise' ? 'enterprise' : 'smb';
+    state.workspace = state.settings.workspace === 'smb' ? 'smb' : 'enterprise';
     state.history = Array.isArray(initial.history) ? initial.history : [];
     state.crm = Array.isArray(initial.crm) ? initial.crm : [];
     state.policy = initial.policy || state.policy;
@@ -2055,7 +2074,8 @@
       renderWorkspace();
       showView('workspace');
     } else {
-      state.wizardStep = !state.hasApiKey || !state.keyValid ? 1 : (!state.gmail ? 3 : 4);
+      const needsConn = state.workspace === 'enterprise' ? (!state.gmail || !state.github) : !state.gmail;
+      state.wizardStep = !state.hasApiKey || !state.keyValid ? 1 : (needsConn ? 3 : 4);
       renderWizard();
       showView('onboarding');
     }

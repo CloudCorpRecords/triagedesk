@@ -103,11 +103,11 @@
             </p>
             <p class="wizard-prompt">How will you use Triage Desk?</p>
             <div class="wizard-choices">
-              <button type="button" class="choice-card choice-card--active" id="onb-ws-smb" data-onb-ws="smb">
+              <button type="button" class="choice-card" id="onb-ws-smb" data-onb-ws="smb">
                 <div class="choice-card__title">Small Business — Customer Inbox</div>
                 <div class="choice-card__desc">Gmail only. Sort unread customer emails and prepare your morning plan.</div>
               </button>
-              <button type="button" class="choice-card" id="onb-ws-enterprise" data-onb-ws="enterprise">
+              <button type="button" class="choice-card choice-card--active" id="onb-ws-enterprise" data-onb-ws="enterprise">
                 <div class="choice-card__title">Product &amp; Enterprise — GitHub + Gmail</div>
                 <div class="choice-card__desc">Read open GitHub issues, assign them to teams, and draft a team summary.</div>
               </button>
@@ -183,14 +183,14 @@
             <h2 id="onb-step4-title" class="wizard-title">Finish your workspace</h2>
             <p id="onb-step4-sub" class="wizard-sub">Tell us where your morning summary draft should be addressed.</p>
 
-            <div id="onb-smb-fields">
+            <div id="onb-smb-fields" class="hidden">
               <label class="field" style="margin-bottom: 12px;">
                 <span class="field__label">Your business name</span>
                 <input id="onb-business-name" type="text" class="input" placeholder="e.g. Sunny Bakery" />
               </label>
             </div>
 
-            <div id="onb-enterprise-fields" class="hidden">
+            <div id="onb-enterprise-fields">
               <div class="repo-helper-box">
                 <div class="repo-helper-box__top">
                   <label class="field repo-helper-box__paste">
@@ -240,8 +240,8 @@
             <p id="ws-target-line" class="ws-target-line"></p>
           </div>
           <div class="segmented-switch" role="tablist" aria-label="Switch workspace">
-            <button id="seg-smb" class="seg-btn seg-btn--active" type="button" data-seg-ws="smb">Small Business</button>
-            <button id="seg-enterprise" class="seg-btn" type="button" data-seg-ws="enterprise">Product Team</button>
+            <button id="seg-smb" class="seg-btn" type="button" data-seg-ws="smb">Small Business</button>
+            <button id="seg-enterprise" class="seg-btn seg-btn--active" type="button" data-seg-ws="enterprise">Product Team</button>
           </div>
         </div>
 
@@ -517,7 +517,9 @@
 
         <div class="inline-actions" style="justify-content: space-between; margin-top: 8px;">
           <button id="reopen-wizard-btn" class="btn btn--ghost btn--sm" type="button">Re-open Setup Wizard</button>
+          <button id="reset-app-data-btn" class="btn btn--ghost btn--sm" type="button">Reset App Data</button>
         </div>
+        <p id="reset-app-data-feedback" class="field-feedback hidden" style="margin-top: 6px;"></p>
       </section>
 
       <!-- =========================================================

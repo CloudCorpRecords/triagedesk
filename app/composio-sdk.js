@@ -681,7 +681,7 @@ function formatSmbSummary(businessName, triaged) {
  */
 async function startSmbInboxRun({
   apiKey,
-  aiProvider = 'local',
+  aiProvider = 'off',
   underkeelUrl = 'http://127.0.0.1:11435',
   localModel = 'qwen3:4b',
   fireworksKey = '',
@@ -712,7 +712,7 @@ async function startSmbInboxRun({
     emit({ type: 'trace', mode, stage, title, detail });
   };
 
-  async function enrichWithFireworks(rawEmails, fallbackTriaged) {
+  async function enrichWithAi(rawEmails, fallbackTriaged) {
     if (!aiProvider || aiProvider === 'off' || aiProvider === 'none' || !rawEmails.length) return fallbackTriaged;
     if (aiProvider === 'fireworks' && !fireworksKey) return fallbackTriaged;
     const ai = await triageEmailsWithAi({
@@ -765,7 +765,7 @@ async function startSmbInboxRun({
     trace('execute_gmail', 'Sample customer emails loaded', `${rawSample.length} fictional small-business emails`);
     emit({ type: 'step', step: 'sorting' });
     const baseTriaged = triageCustomerEmails(rawSample, customRules);
-    const triaged = await enrichWithFireworks(rawSample, baseTriaged);
+    const triaged = await enrichWithAi(rawSample, baseTriaged);
     emit({ type: 'step', step: 'drafting' });
     const subject = `Morning Customer Summary — ${biz}`;
     const body = formatSmbSummary(biz, triaged);
@@ -922,7 +922,7 @@ async function startSmbInboxRun({
 
     emit({ type: 'step', step: 'sorting' });
     const baseTriaged = triageCustomerEmails(emails, customRules);
-    const triaged = await enrichWithFireworks(emails, baseTriaged);
+    const triaged = await enrichWithAi(emails, baseTriaged);
 
     emit({ type: 'step', step: 'drafting' });
     const subject = `Morning Customer Summary — ${biz}`;

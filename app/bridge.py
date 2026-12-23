@@ -22,8 +22,9 @@ import os
 import sys
 from pathlib import Path
 
-# Import triage.py from the parent project folder without modifying it.
-ROOT_DIR = Path(__file__).resolve().parent.parent
+# Import triage.py from the parent project folder (dev) or alongside bridge.py (packaged).
+_BRIDGE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = _BRIDGE_DIR.parent if (_BRIDGE_DIR.parent / "triage.py").exists() else _BRIDGE_DIR
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 

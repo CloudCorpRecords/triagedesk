@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('triageApp', {
   connectToolkit: (toolkit) => ipcRenderer.invoke('connect-toolkit', toolkit),
   listRepos: () => ipcRenderer.invoke('list-repos'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
+  resetAppData: () => ipcRenderer.invoke('reset-app-data'),
   clearHistory: () => ipcRenderer.invoke('clear-history'),
   updateDraftEntry: (payload) => ipcRenderer.invoke('update-draft-entry', payload),
   deleteDraftEntry: (id) => ipcRenderer.invoke('delete-draft-entry', id),

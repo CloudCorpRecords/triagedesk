@@ -7,6 +7,8 @@
   "scripts": {
     "setup": "npm --prefix app install",
     "start": "node -e \"const fs=require('fs'),cp=require('child_process'); if(!fs.existsSync('app/node_modules')) cp.execSync('npm --prefix app install',{stdio:'inherit'}); cp.execSync('npm --prefix app start',{stdio:'inherit'});\"",
+    "reset": "node scripts/reset-app-data.js",
+    "dist": "npm --prefix app run dist",
     "mcp": "node mcp/server.js",
     "test": "python3 -m unittest discover -s tests && node --test app/tests/app.test.js"
   }

@@ -187,3 +187,50 @@ test('MCP server responds to initialize, tools/list, and triage_list_apps withou
   assert.equal(appsPayload.ok, true);
   assert.ok(appsPayload.apps.some((a) => a.slug === 'slack'));
 });
+
+test('startSmbInboxRun defaults aiProvider to off and has no enrichWithFireworks references', async () => {
+  const fs = require('node:fs');
+  const sdkSource = fs.readFileSync(path.join(__dirname, '..', 'composio-sdk.js'), 'utf8');
+  assert.ok(!sdkSource.includes('enrichWithFireworks'), 'enrichWithFireworks should be renamed to enrichWithAi');
+  assert.ok(sdkSource.includes('async function enrichWithAi('));
+
+  const events = [];
+  const run = await sdk.startSmbInboxRun({
+    mode: 'sample',
+    limit: 3,
+    emit: (ev) => events.push(ev),
+  });
+  assert.ok(run);
+  assert.ok(events.some((e) => e.type === 'gate_waiting'));
+  assert.ok(!events.some((e) => e.type === 'trace' && e.stage === 'ai_triage'));
+  const done = await run.finish('deny');
+  assert.equal(done.sent, false);
+});
+
+test('reset-app-data helpers resolve platform dirs and remove only target temp directories', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { getUserDataDirs, removeAppDataDirs } = require('../reset-app-data');
+
+  const macDirs = getUserDataDirs('darwin', '/Users/tester', {});
+  assert.deepEqual(macDirs, [
+    '/Users/tester/Library/Application Support/triage-desk',
+    '/Users/tester/Library/Application Support/Triage Desk',
+  ]);
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'td-reset-test-'));
+  const fakeDataDir = path.join(tmpRoot, 'triage-desk');
+  const missingDir = path.join(tmpRoot, 'Triage Desk');
+  fs.mkdirSync(fakeDataDir, { recursive: true });
+  fs.writeFileSync(path.join(fakeDataDir, 'settings.json'), '{"workspace":"enterprise"}', 'utf8');
+
+  try {
+    const res = removeAppDataDirs([fakeDataDir, missingDir]);
+    assert.equal(res.ok, true);
+    assert.deepEqual(res.removed, [fakeDataDir]);
+    assert.deepEqual(res.skipped, [missingDir]);
+    assert.equal(fs.existsSync(fakeDataDir), false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

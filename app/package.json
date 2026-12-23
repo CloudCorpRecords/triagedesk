@@ -5,15 +5,35 @@
   "main": "main.js",
   "license": "MIT",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --mac"
   },
   "build": {
-    "appId": "com.triagedesk.app",
+    "appId": "com.cloudcorprecords.triagedesk",
     "productName": "Triage Desk",
-    "icon": "assets/icon.png"
+    "icon": "assets/icon.png",
+    "extraResources": [
+      {
+        "from": "bridge.py",
+        "to": "bridge.py"
+      },
+      {
+        "from": "../triage.py",
+        "to": "triage.py"
+      }
+    ],
+    "mac": {
+      "identity": null,
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg"
+      ],
+      "icon": "assets/icon.png"
+    }
   },
   "devDependencies": {
-    "electron": "^35.0.0"
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "@composio/core": "^0.36.0"

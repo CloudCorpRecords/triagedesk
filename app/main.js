@@ -23,8 +23,11 @@ const {
   downloadLocalModel,
   chatComplete,
 } = require('./ai-engine');
+const { removeAppDataDirs } = require('./reset-app-data');
 
-const BRIDGE_PATH = path.join(__dirname, 'bridge.py');
+const BRIDGE_PATH = app.isPackaged
+  ? path.join(process.resourcesPath, 'bridge.py')
+  : path.join(__dirname, 'bridge.py');
 const PYTHON_CMD = process.platform === 'win32' ? 'python' : 'python3';
 
 let mainWindow = null;
@@ -271,7 +274,7 @@ function appendHistory(entry) {
 }
 
 const DEFAULT_SETTINGS = {
-  workspace: 'smb',
+  workspace: 'enterprise',
   aiProvider: 'off',
   underkeelUrl: DEFAULT_UNDERKEEL_URL,
   localModel: DEFAULT_LOCAL_MODEL,
@@ -911,6 +914,11 @@ ipcMain.handle('batch-send-drafts', async (_event, payload) => {
 ipcMain.handle('clear-history', async () => {
   fs.writeFileSync(getHistoryPath(), '[]', 'utf8');
   return [];
+});
+
+ipcMain.handle('reset-app-data', async () => {
+  denyAndCloseActiveRun();
+  return removeAppDataDirs([app.getPath('userData')]);
 });
 
 ipcMain.handle('update-draft-entry', async (_event, payload) => {
