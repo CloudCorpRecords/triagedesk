@@ -5,8 +5,8 @@ Thanks for helping make **Triage Desk** better for both small businesses and eng
 ## Quick Dev Setup
 
 ```bash
-git clone <your-repo-url>
-cd "composio product"
+git clone https://github.com/CloudCorpRecords/triagedesk.git
+cd triagedesk
 npm run setup
 npm test
 npm start

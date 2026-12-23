@@ -36,6 +36,22 @@ On first open, a 4-step wizard walks you through connecting your accounts in one
 
 ---
 
+## Screenshots
+
+The GitHub workspace, pointed at a real repo and ready to run:
+
+![GitHub workspace](docs/assets/workspace-github.png)
+
+The morning board at the approval gate, shown with sample data (clearly labelled in the app; no real accounts are touched in preview mode):
+
+![Approval gate with sample data](docs/assets/gate-sample-board.png)
+
+The Small Business inbox workspace:
+
+![Small Business workspace](docs/assets/workspace-smb.png)
+
+---
+
 ## The One Hard Rule: Nothing Sends Without Your OK
 
 ```text
